@@ -7,7 +7,7 @@ import socket
 import threading
 from typing import Optional, Dict, List, Callable
 from peer_manager import PeerInfo
-from config import CHUNK_SIZE, MAX_USERNAME_BYTES
+from config import CHUNK_SIZE, MAX_USERNAME_BYTES, MAX_MESSAGE_BYTES
 
 
 def recv_exact(sock: socket.socket, total_bytes: int) -> Optional[bytes]:
@@ -168,15 +168,9 @@ class ChatEngine:
         """Luồng giải mã framing TCP stream liên tục."""
         try:
             while self.is_running:
-                # Đọc phần loại gói tin trước ký tự '|'
-                tag = b""
-                while not tag.endswith(b"|"):
-                    ch = sock.recv(1)
-                    if not ch:
-                        return
-                    tag += ch
-
-                tag_str = tag[:-1].decode("utf-8", errors="ignore")
+                # Đọc phần loại gói tin trước ký tự '|' (tối đa 8 bytes)
+                tag_bytes = recv_field(sock, 8)
+                tag_str = tag_bytes.decode("utf-8", errors="ignore")
                 if tag_str == "ID":
                     username_bytes = bytearray()
                     while True:
@@ -201,14 +195,11 @@ class ChatEngine:
 
                 
                 elif tag_str == "MSG":
-                    # Đọc length
-                    len_bytes = b""
-                    while not len_bytes.endswith(b"|"):
-                        ch = sock.recv(1)
-                        if not ch:
-                            return
-                        len_bytes += ch
-                    length = int(len_bytes[:-1].decode("utf-8"))
+                    # Đọc length (tối đa 10 bytes) và kiểm tra giới hạn hợp lệ
+                    len_bytes = recv_field(sock, 10)
+                    length = int(len_bytes.decode("utf-8"))
+                    if length < 0 or length > MAX_MESSAGE_BYTES:
+                        raise ValueError("Invalid message length")
 
                     # Đọc chính xác nội dung tin nhắn
                     payload_bytes = recv_exact(sock, length)
@@ -229,6 +220,8 @@ class ChatEngine:
                             self.on_unread_notification(peer.username, unread_count)
 
                 elif tag_str == "BYE":
+                    break
+                else:
                     break
         except (ConnectionResetError, BrokenPipeError, ValueError, OSError):
             pass

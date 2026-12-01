@@ -30,3 +30,6 @@ CHUNK_SIZE = 8192
 
 #giới hạn độ dài username
 MAX_USERNAME_BYTES = 64
+
+# Giới hạn độ dài tối đa của một tin nhắn chat (64 KB)
+MAX_MESSAGE_BYTES = 65536
