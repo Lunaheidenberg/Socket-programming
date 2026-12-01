@@ -102,7 +102,7 @@ class ChatEngine:
             sock.connect((peer.ip, peer.tcp_port))
             sock.settimeout(None)   # Reset về blocking mode
 
-            id_packet = f"ID|{self.my_username}\n".encode("utf-8")
+            id_packet = f"ID|{self.my_username}|{self.tcp_port}\n".encode("utf-8")
             sock.sendall(id_packet)
 
             with self.conn_lock:
@@ -172,25 +172,28 @@ class ChatEngine:
                 tag_bytes = recv_field(sock, 8)
                 tag_str = tag_bytes.decode("utf-8", errors="ignore")
                 if tag_str == "ID":
-                    username_bytes = bytearray()
-                    while True:
-                        ch = sock.recv(1)
-
-                        if not ch:
-                            return
-
-                        if ch == b"\n":
-                            break
-
-                        username_bytes.extend(ch)
-
-                        if len(username_bytes) > MAX_USERNAME_BYTES:
-                            return
-                        
+                    username_bytes = recv_field(sock, MAX_USERNAME_BYTES)
                     username = username_bytes.decode("utf-8")
                     if not username:
                         return
+
+                    port_bytes = bytearray()
+                    while True:
+                        ch = sock.recv(1)
+                        if not ch:
+                            return
+                        if ch == b"\n":
+                            break
+                        port_bytes.extend(ch)
+                        if len(port_bytes) > 5:
+                            return
+
+                    tcp_port = int(port_bytes.decode("utf-8"))
+                    if tcp_port < 1 or tcp_port > 65535:
+                        return
+
                     peer.username = username
+                    peer.tcp_port = tcp_port
 
 
                 
@@ -207,7 +210,11 @@ class ChatEngine:
                         return
                     msg_text = payload_bytes.decode("utf-8", errors="ignore")
 
-                    is_current = (self.current_partner and self.current_partner.ip == peer.ip)
+                    is_current = (
+                        self.current_partner is not None
+                        and self.current_partner.ip == peer.ip
+                        and self.current_partner.tcp_port == peer.tcp_port
+                    )
                     if is_current:
                         if self.on_message_received:
                             self.on_message_received(peer.username, msg_text, True)
