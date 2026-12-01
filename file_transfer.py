@@ -69,6 +69,7 @@ class FileTransfer:
         filesize = os.path.getsize(filepath)
         file_sock = None
         sent_bytes = 0
+        percent = 0
 
         try:
             # Tạo kết nối TCP ngắn hạn để gửi file
