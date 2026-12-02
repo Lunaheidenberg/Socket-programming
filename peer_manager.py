@@ -78,6 +78,7 @@ class PeerManager:
         self.peers: Dict[str, PeerInfo] = {}  # Key: "ip:tcp_port"
         self.lock = threading.Lock()
         self.is_running = False
+        self.listener_sock: Optional[socket.socket] = None
 
         # Callback khi có peer mới online hoặc offline: cb(peer_info, is_online: bool)
         self.on_peer_change: Optional[Callable[[PeerInfo, bool], None]] = None
@@ -94,8 +95,14 @@ class PeerManager:
         threading.Thread(target=self._timeout_checker_loop, daemon=True).start()
 
     def stop(self):
-        """Dừng hoạt động của module."""
+        """Dừng hoạt động của module và đóng UDP listener socket."""
         self.is_running = False
+        if self.listener_sock:
+            try:
+                self.listener_sock.close()
+            except OSError:
+                pass
+            self.listener_sock = None
 
     def set_status(self, new_status: str):
         """Cập nhật trạng thái người dùng (online / away)."""
@@ -165,15 +172,21 @@ class PeerManager:
                 pass
 
             sock.bind(("", self.discovery_port))
+            sock.settimeout(1.0)
+            self.listener_sock = sock
 
             while self.is_running:
                 try:
                     data, (sender_ip, _) = sock.recvfrom(1024)
                     text = data.decode("utf-8", errors="ignore").strip()
                     self._parse_presence(text, sender_ip)
+                except socket.timeout:
+                    continue
                 except (OSError, socket.error):
                     break
         finally:
+            if self.listener_sock is sock:
+                self.listener_sock = None
             if sock:
                 try:
                     sock.close()
