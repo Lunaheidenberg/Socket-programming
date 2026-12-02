@@ -33,3 +33,6 @@ MAX_USERNAME_BYTES = 64
 
 # Giới hạn độ dài tối đa của một tin nhắn chat (64 KB)
 MAX_MESSAGE_BYTES = 65536
+
+# Giới hạn dung lượng tối đa cho mỗi file truyền nhận (100 MB)
+MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024

@@ -7,7 +7,7 @@ import os
 import socket
 import threading
 from typing import Callable, Optional
-from config import DOWNLOAD_DIR, CHUNK_SIZE, FILE_PORT_OFFSET
+from config import DOWNLOAD_DIR, CHUNK_SIZE, FILE_PORT_OFFSET, MAX_FILE_SIZE_BYTES
 from chat_engine import recv_exact, recv_field
 
 
@@ -67,6 +67,11 @@ class FileTransfer:
 
         filename = os.path.basename(filepath)
         filesize = os.path.getsize(filepath)
+        if filesize > MAX_FILE_SIZE_BYTES:
+            if self.on_progress:
+                self.on_progress(filename, 0, False, True)
+            return
+
         file_sock = None
         sent_bytes = 0
         percent = 0
@@ -117,6 +122,19 @@ class FileTransfer:
             except (OSError, socket.error):
                 break
 
+    def _create_unique_file(self, filename: str):
+        """Tạo file mới duy nhất trong download_dir bằng chế độ 'xb' để tránh ghi đè."""
+        base, ext = os.path.splitext(filename)
+        for counter in range(10000):
+            candidate_name = filename if counter == 0 else f"{base} ({counter}){ext}"
+            candidate_path = os.path.join(self.download_dir, candidate_name)
+            try:
+                file_obj = open(candidate_path, "xb")
+                return candidate_path, candidate_name, file_obj
+            except FileExistsError:
+                continue
+        raise OSError("Khong the tao ten file duy nhat trong thu muc downloads.")
+
     def _worker_receive(self, sock: socket.socket):
         """Đọc header file và lưu file nhị phân vào thư mục downloads/."""
         save_path = ""
@@ -135,13 +153,20 @@ class FileTransfer:
             filesize = int(filesize_bytes.decode("utf-8"))
 
             # Anti Path Traversal & Sanity Checks
-            if not filename or filename in (".", "..") or "/" in filename or "\\" in filename or filesize < 0:
+            if (
+                not filename
+                or filename in (".", "..")
+                or "/" in filename
+                or "\\" in filename
+                or filesize < 0
+                or filesize > MAX_FILE_SIZE_BYTES
+            ):
                 raise ValueError("Invalid filename or filesize")
 
-            save_path = os.path.join(self.download_dir, filename)
+            save_path, saved_name, file_obj = self._create_unique_file(filename)
             received_bytes = 0
 
-            with open(save_path, "wb") as f:
+            with file_obj as f:
                 while received_bytes < filesize:
                     remain = filesize - received_bytes
                     read_len = min(remain, CHUNK_SIZE)
@@ -152,7 +177,7 @@ class FileTransfer:
                     received_bytes += len(chunk)
                     percent = int((received_bytes / filesize) * 100)
                     if self.on_progress:
-                        self.on_progress(filename, percent, received_bytes == filesize, False)
+                        self.on_progress(saved_name, percent, received_bytes == filesize, False)
 
             # Kiểm tra toàn vẹn dung lượng file
             if os.path.getsize(save_path) != filesize:
@@ -160,7 +185,7 @@ class FileTransfer:
 
             is_success = True
             if filesize == 0 and self.on_progress:
-                self.on_progress(filename, 100, True, False)
+                self.on_progress(saved_name, 100, True, False)
 
         except (OSError, IOError, ConnectionError, ValueError):
             if save_path and os.path.exists(save_path) and not is_success:
