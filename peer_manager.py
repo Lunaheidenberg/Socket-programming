@@ -184,17 +184,18 @@ class PeerManager:
             return
 
         peer_key = f"{sender_ip}:{tcp_port}"
+        new_peer = None
         with self.lock:
-            is_new = peer_key not in self.peers
-            if is_new:
-                peer = PeerInfo(username, sender_ip, tcp_port, status)
-                self.peers[peer_key] = peer
-                if self.on_peer_change:
-                    self.on_peer_change(peer, True)
+            if peer_key not in self.peers:
+                new_peer = PeerInfo(username, sender_ip, tcp_port, status)
+                self.peers[peer_key] = new_peer
             else:
                 peer = self.peers[peer_key]
                 peer.status = status
                 peer.last_seen = time.time()
+
+        if new_peer is not None and self.on_peer_change:
+            self.on_peer_change(new_peer, True)
 
     def _timeout_checker_loop(self):
         """Kiểm tra và xóa peer không gửi tin quá 10 giây."""
@@ -202,6 +203,7 @@ class PeerManager:
             time.sleep(2)
             now = time.time()
             to_remove = []
+            removed_peers = []
 
             with self.lock:
                 for key, peer in self.peers.items():
@@ -209,6 +211,8 @@ class PeerManager:
                         to_remove.append(key)
 
                 for key in to_remove:
-                    peer = self.peers.pop(key)
-                    if self.on_peer_change:
-                        self.on_peer_change(peer, False)
+                    removed_peers.append(self.peers.pop(key))
+
+            if self.on_peer_change:
+                for peer in removed_peers:
+                    self.on_peer_change(peer, False)
