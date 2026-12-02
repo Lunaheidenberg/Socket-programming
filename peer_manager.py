@@ -42,6 +42,19 @@ def get_subnet_broadcast_addresses() -> Set[str]:
 
     return broadcast_ips
 
+
+def get_local_ipv4_addresses() -> Set[str]:
+    """Lấy tập hợp tất cả địa chỉ IPv4 của máy hiện tại."""
+    local_ips = {"127.0.0.1"}
+    try:
+        for addresses in psutil.net_if_addrs().values():
+            for addr in addresses:
+                if addr.family == socket.AF_INET:
+                    local_ips.add(addr.address)
+    except Exception:
+        pass
+    return local_ips
+
 class PeerInfo:
     """Thông tin đại diện cho một peer trên mạng LAN."""
     def __init__(self, username: str, ip: str, tcp_port: int, status: str = "online"):
@@ -179,8 +192,8 @@ class PeerManager:
         except ValueError:
             return
 
-        # Không tự nhận chính mình
-        if username == self.my_username and tcp_port == self.my_tcp_port:
+        # Không tự nhận chính mình (cùng IP cục bộ và cùng cổng TCP)
+        if tcp_port == self.my_tcp_port and sender_ip in get_local_ipv4_addresses():
             return
 
         peer_key = f"{sender_ip}:{tcp_port}"
