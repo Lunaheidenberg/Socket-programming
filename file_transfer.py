@@ -59,8 +59,8 @@ class FileTransfer:
     def _worker_send(self, target_ip:str, target_file_port: int, filepath: str):
         """Mở socket, gửi header và file data."""
 
-        # Kiểm tra đường dẫn đến file
-        if not os.path.exists(filepath):
+        # Kiểm tra đường dẫn đến file (từ chối cả file không tồn tại lẫn thư mục)
+        if not os.path.isfile(filepath):
             if self.on_progress:
                 self.on_progress(filepath, 0, False, True)
             return
@@ -83,15 +83,20 @@ class FileTransfer:
             file_sock.sendall(header)
 
             with open(filepath, "rb") as f:
-                while sent_bytes < filesize:
-                    chunk = f.read(CHUNK_SIZE)
-                    if not chunk:
-                        break
-                    file_sock.sendall(chunk)
-                    sent_bytes += len(chunk)
-                    percent = int((sent_bytes / filesize) * 100)
+                if filesize == 0:
+                    percent = 100
                     if self.on_progress:
-                        self.on_progress(filename, percent, sent_bytes == filesize, False)
+                        self.on_progress(filename, 100, True, False)
+                else:
+                    while sent_bytes < filesize:
+                        chunk = f.read(CHUNK_SIZE)
+                        if not chunk:
+                            break
+                        file_sock.sendall(chunk)
+                        sent_bytes += len(chunk)
+                        percent = int((sent_bytes / filesize) * 100)
+                        if self.on_progress:
+                            self.on_progress(filename, percent, sent_bytes == filesize, False)
         except (OSError, IOError, ConnectionResetError, TimeoutError    ):
             if self.on_progress:
                 self.on_progress(filename, percent, False, True)
@@ -154,6 +159,8 @@ class FileTransfer:
                 raise IOError("Kich thuoc file nhan duoc khong khop voi header.")
 
             is_success = True
+            if filesize == 0 and self.on_progress:
+                self.on_progress(filename, 100, True, False)
 
         except (OSError, IOError, ConnectionError, ValueError):
             if save_path and os.path.exists(save_path) and not is_success:
