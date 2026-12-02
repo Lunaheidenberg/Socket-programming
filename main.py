@@ -118,10 +118,10 @@ def main():
                                 ui.print_error(f"Ket noi TCP toi {target_peer.username} that bai.")
 
                 elif cmd == "/leave":
-                    if chat_engine.current_partner:
-                        partner_name = chat_engine.current_partner.username
+                    partner = chat_engine.get_current_partner()
+                    if partner:
                         chat_engine.leave_current_chat()
-                        ui.print_system_notice(f"[*] Da dong phien chat voi {partner_name}")
+                        ui.print_system_notice(f"[*] Da dong phien chat voi {partner.username}")
                     else:
                         ui.print_error("Ban khong o trong phien chat nao.")
 
@@ -130,10 +130,10 @@ def main():
                         ui.print_error("Cu phap: /send <file_path>")
                     else:
                         filepath = line[6:].strip()
-                        if not chat_engine.current_sock:
+                        target = chat_engine.get_current_partner()
+                        if not target:
                             ui.print_error("Ban phai mo phien /chat truoc khi gui file.")
                         else:
-                            target = chat_engine.current_partner
                             ui.print_system_notice(f"[*] Bat dau gui file: {filepath}")
                             file_transfer.send_file_async(target.ip, target.tcp_port, filepath)
 
@@ -147,7 +147,7 @@ def main():
                     ui.print_error("Lenh khong hop le. Go /help de xem huong dan.")
             else:
                 # Gui tin nhan chat
-                if chat_engine.current_sock:
+                if chat_engine.get_current_partner():
                     if chat_engine.send_message(line):
                         ui.print_incoming_message(my_name, line)
                     else:

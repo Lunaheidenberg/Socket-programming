@@ -192,6 +192,13 @@ class ChatEngine:
         with self.unread_lock:
             return self.unread_messages.pop(peer_name, [])
 
+    def get_current_partner(self) -> Optional[PeerInfo]:
+        """Lấy thông tin peer đang chat hiện tại (Thread-safe)."""
+        with self.conn_lock:
+            if self.current_sock is None:
+                return None
+            return self.current_partner
+
     def _acceptor_loop(self):
         """Luồng chấp nhận kết nối TCP từ các peer khác (Inbound)."""
         while self.is_running:
@@ -259,10 +266,11 @@ class ChatEngine:
                         return
                     msg_text = payload_bytes.decode("utf-8", errors="ignore")
 
+                    current_partner = self.get_current_partner()
                     is_current = (
-                        self.current_partner is not None
-                        and self.current_partner.ip == peer.ip
-                        and self.current_partner.tcp_port == peer.tcp_port
+                        current_partner is not None
+                        and current_partner.ip == peer.ip
+                        and current_partner.tcp_port == peer.tcp_port
                     )
                     if is_current:
                         if self.on_message_received:
