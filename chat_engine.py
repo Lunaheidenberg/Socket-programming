@@ -57,6 +57,7 @@ class ChatEngine:
 
         self.current_partner: Optional[PeerInfo] = None
         self.current_sock: Optional[socket.socket] = None
+        self.connections: Dict[str, socket.socket] = {}  # Key: "ip:tcp_port" -> socket
         self.conn_lock = threading.Lock()
 
         # Lưu trữ tin nhắn chưa đọc: peer_name -> list[str]
@@ -82,10 +83,21 @@ class ChatEngine:
             print(f"[!] Loi khoi tao TCP Server: {e}")
             return False
 
+    @staticmethod
+    def _peer_key(peer: PeerInfo) -> str:
+        return f"{peer.ip}:{peer.tcp_port}"
+
     def stop(self):
         """Đóng toàn bộ kết nối và tắt server."""
         self.is_running = False
         self.leave_current_chat()
+        with self.conn_lock:
+            for sock in list(self.connections.values()):
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            self.connections.clear()
         if self.server_sock:
             try:
                 self.server_sock.close()
@@ -93,8 +105,28 @@ class ChatEngine:
                 pass
 
     def connect_to_peer(self, peer: PeerInfo) -> bool:
-        """Chủ động mở kết nối TCP tới một peer khi gõ /chat."""
+        """Chủ động mở kết nối TCP tới một peer khi gõ /chat (hoặc tái sử dụng kết nối có sẵn)."""
+        peer_key = self._peer_key(peer)
+
+        with self.conn_lock:
+            if (
+                self.current_sock is not None
+                and self.current_partner is not None
+                and self._peer_key(self.current_partner) == peer_key
+            ):
+                return True
+
+        # Đóng phiên chat hiện tại nếu đang chat với peer khác
         self.leave_current_chat()
+
+        # Tái sử dụng kết nối TCP đang mở sẵn với peer này nếu có
+        with self.conn_lock:
+            existing_sock = self.connections.get(peer_key)
+            if existing_sock is not None:
+                self.current_sock = existing_sock
+                self.current_partner = peer
+                return True
+
         sock = None
         try:
             sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -106,6 +138,7 @@ class ChatEngine:
             sock.sendall(id_packet)
 
             with self.conn_lock:
+                self.connections[peer_key] = sock
                 self.current_sock = sock
                 self.current_partner = peer
 
@@ -124,13 +157,18 @@ class ChatEngine:
         """Đóng phiên chat hiện tại và gửi cờ BYE|."""
         with self.conn_lock:
             if self.current_sock:
+                sock = self.current_sock
+                if self.current_partner is not None:
+                    peer_key = self._peer_key(self.current_partner)
+                    if self.connections.get(peer_key) is sock:
+                        del self.connections[peer_key]
                 try:
-                    self.current_sock.sendall(b"BYE|\n")
+                    sock.sendall(b"BYE|\n")
                 except (BrokenPipeError, ConnectionResetError, OSError):
                     pass
                 finally:
                     try:
-                        self.current_sock.close()
+                        sock.close()
                     except OSError:
                         pass
                 self.current_sock = None
@@ -195,6 +233,17 @@ class ChatEngine:
                     peer.username = username
                     peer.tcp_port = tcp_port
 
+                    peer_key = self._peer_key(peer)
+                    old_sock = None
+                    with self.conn_lock:
+                        old_sock = self.connections.get(peer_key)
+                        self.connections[peer_key] = sock
+                    if old_sock is not None and old_sock is not sock:
+                        try:
+                            old_sock.close()
+                        except OSError:
+                            pass
+
 
                 
                 elif tag_str == "MSG":
@@ -233,7 +282,10 @@ class ChatEngine:
         except (ConnectionResetError, BrokenPipeError, ValueError, OSError):
             pass
         finally:
+            peer_key = self._peer_key(peer)
             with self.conn_lock:
+                if self.connections.get(peer_key) is sock:
+                    del self.connections[peer_key]
                 if self.current_sock is sock:
                     self.current_sock = None
                     self.current_partner = None
