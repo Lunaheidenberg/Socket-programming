@@ -3,7 +3,6 @@ Module Console UI không vỡ dòng (Phụ trách: Thành viên B).
 Sử dụng prompt_toolkit kết hợp patch_stdout theo gợi ý mục 4.3 trong đề bài.
 """
 
-import sys
 import threading
 from typing import List
 from prompt_toolkit import prompt
@@ -34,12 +33,11 @@ class UIConsole:
         """In tiến độ truyền/nhận file."""
         with self.lock:
             if is_error:
-                print(f"\n[!] Truyen file {filename} that bai!")
+                print(f"[!] Truyen file {filename} that bai!")
             elif is_done:
-                print(f"\n[*] Truyen {filename} (100%) ... Hoan tat.")
+                print(f"[*] Truyen {filename} (100%) ... Hoan tat.")
             else:
-                sys.stdout.write(f"\r[*] Dang truyen {filename}: {percent}%")
-                sys.stdout.flush()
+                print(f"[*] Dang truyen {filename}: {percent}%")
 
     def display_peer_list(self, peers: List[PeerInfo]):
         """Hiển thị danh sách peer trực quan."""

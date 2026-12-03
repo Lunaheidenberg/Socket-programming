@@ -93,6 +93,7 @@ class FileTransfer:
                     if self.on_progress:
                         self.on_progress(filename, 100, True, False)
                 else:
+                    last_reported_percent = 0
                     while sent_bytes < filesize:
                         chunk = f.read(CHUNK_SIZE)
                         if not chunk:
@@ -100,8 +101,10 @@ class FileTransfer:
                         file_sock.sendall(chunk)
                         sent_bytes += len(chunk)
                         percent = int((sent_bytes / filesize) * 100)
-                        if self.on_progress:
-                            self.on_progress(filename, percent, sent_bytes == filesize, False)
+                        is_done = (sent_bytes == filesize)
+                        if self.on_progress and (is_done or percent >= last_reported_percent + 10):
+                            last_reported_percent = percent
+                            self.on_progress(filename, percent, is_done, False)
         except (OSError, IOError, ConnectionResetError, TimeoutError    ):
             if self.on_progress:
                 self.on_progress(filename, percent, False, True)
@@ -167,6 +170,7 @@ class FileTransfer:
             received_bytes = 0
 
             with file_obj as f:
+                last_reported_percent = 0
                 while received_bytes < filesize:
                     remain = filesize - received_bytes
                     read_len = min(remain, CHUNK_SIZE)
@@ -176,8 +180,10 @@ class FileTransfer:
                     f.write(chunk)
                     received_bytes += len(chunk)
                     percent = int((received_bytes / filesize) * 100)
-                    if self.on_progress:
-                        self.on_progress(saved_name, percent, received_bytes == filesize, False)
+                    is_done = (received_bytes == filesize)
+                    if self.on_progress and (is_done or percent >= last_reported_percent + 10):
+                        last_reported_percent = percent
+                        self.on_progress(saved_name, percent, is_done, False)
 
             # Kiểm tra toàn vẹn dung lượng file
             if os.path.getsize(save_path) != filesize:
