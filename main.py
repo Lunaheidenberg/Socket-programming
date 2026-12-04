@@ -4,7 +4,7 @@ File điều phối chính (Main Entry Point) cho ứng dụng P2P LAN Chat & Fi
 
 import sys
 import argparse
-from config import DEFAULT_TCP_PORT, DEFAULT_DISCOVERY_PORT, MAX_USERNAME_STR_LEN
+from config import DEFAULT_TCP_PORT, DEFAULT_DISCOVERY_PORT, FILE_PORT_OFFSET, MAX_USERNAME_STR_LEN
 from peer_manager import PeerManager
 from chat_engine import ChatEngine
 from file_transfer import FileTransfer
@@ -41,6 +41,9 @@ def main():
         parser.error(f"Ten nguoi dung (--name) khong duoc vuot qua {MAX_USERNAME_STR_LEN} ky tu.")
 
     my_port = args.port
+    max_tcp_port = 65535 - FILE_PORT_OFFSET
+    if my_port < 1 or my_port > max_tcp_port:
+        parser.error(f"Cong TCP (--port) phai nam trong khoang 1..{max_tcp_port}.")
 
     ui = UIConsole()
     peer_manager = PeerManager(my_name, my_port, DEFAULT_DISCOVERY_PORT)
@@ -75,8 +78,11 @@ def main():
         sys.exit(1)
     ui.print_system_notice(f"[*] Listening on TCP port {my_port}")
 
-    file_transfer.start_listener()
-    ui.print_system_notice(f"[*] File Transfer Listening on TCP port {file_transfer.file_port}")   
+    if not file_transfer.start_listener():
+        ui.print_error(f"Khong the mo File Transfer Server tren port {file_transfer.file_port}")
+        chat_engine.stop()
+        sys.exit(1)
+    ui.print_system_notice(f"[*] File Transfer Listening on TCP port {file_transfer.file_port}")
 
     peer_manager.start()
     ui.print_system_notice(f"[*] Broadcasting presence on UDP port {DEFAULT_DISCOVERY_PORT}")

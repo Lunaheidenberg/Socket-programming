@@ -25,7 +25,7 @@ class FileTransfer:
         # Callback thông báo UI: cb(filename, percent, is_done, is_error)
         self.on_progress: Optional[Callable[[str, int, bool, bool], None]] = None
 
-    def start_listener(self):
+    def start_listener(self) -> bool:
         """Khởi chạy TCP server chuyên lắng nghe kết nối file tới"""
         try:
             self.server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -35,8 +35,16 @@ class FileTransfer:
             self.is_running = True
 
             threading.Thread(target=self._acceptor_loop, daemon=True).start()
+            return True
         except (OSError, socket.error) as e:
+            if self.server_sock:
+                try:
+                    self.server_sock.close()
+                except OSError:
+                    pass
+                self.server_sock = None
             print(f"[!] Lỗi khởi tạo File Transfer Listener: {e}")
+            return False
 
     def stop(self):
         """Tắt server truyền file"""
