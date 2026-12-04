@@ -7,7 +7,7 @@ import socket
 import threading
 from typing import Optional, Dict, List, Callable
 from peer_manager import PeerInfo
-from config import CHUNK_SIZE, MAX_USERNAME_STR_LEN, MAX_USERNAME_BYTES, MAX_MESSAGE_BYTES
+from config import MAX_USERNAME_STR_LEN, MAX_USERNAME_BYTES, MAX_MESSAGE_BYTES
 
 
 def recv_exact(sock: socket.socket, total_bytes: int) -> Optional[bytes]:

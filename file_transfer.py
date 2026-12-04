@@ -8,7 +8,7 @@ import socket
 import threading
 from typing import Callable, Optional
 from config import DOWNLOAD_DIR, CHUNK_SIZE, FILE_PORT_OFFSET, MAX_FILE_SIZE_BYTES
-from chat_engine import recv_exact, recv_field
+from chat_engine import recv_field
 
 
 class FileTransfer:
@@ -149,6 +149,7 @@ class FileTransfer:
     def _worker_receive(self, sock: socket.socket):
         """Đọc header file và lưu file nhị phân vào thư mục downloads/."""
         save_path = ""
+        display_name = "File_Transfer"
         is_success = False
 
         # Đọc header file
@@ -161,6 +162,8 @@ class FileTransfer:
             filesize_bytes = recv_field(sock, 20)
 
             filename = filename_bytes.decode("utf-8", errors="ignore")
+            if filename:
+                display_name = filename
             filesize = int(filesize_bytes.decode("utf-8"))
 
             # Anti Path Traversal & Sanity Checks
@@ -175,6 +178,7 @@ class FileTransfer:
                 raise ValueError("Invalid filename or filesize")
 
             save_path, saved_name, file_obj = self._create_unique_file(filename)
+            display_name = saved_name
             received_bytes = 0
 
             with file_obj as f:
@@ -208,7 +212,7 @@ class FileTransfer:
                 except OSError:
                     pass
             if self.on_progress:
-                self.on_progress("File_Transfer", 0, False, True)
+                self.on_progress(display_name, 0, False, True)
 
         finally:
             try:

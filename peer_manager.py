@@ -217,6 +217,7 @@ class PeerManager:
                 self.peers[peer_key] = new_peer
             else:
                 peer = self.peers[peer_key]
+                peer.username = username
                 peer.status = status
                 peer.last_seen = time.time()
 

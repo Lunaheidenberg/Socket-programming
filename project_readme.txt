@@ -17,7 +17,8 @@ application built in Python using native Socket and Threading APIs:
 - Operating System: Windows 10/11, Linux, or macOS
 - Python Packages:
     pip install -r requirements.txt
-  (Primarily `prompt_toolkit` for non-blocking console redraw capabilities).
+  (`prompt_toolkit` for non-blocking console redraw, and `psutil` for
+   network interface and subnet broadcast discovery).
 
 3. PROJECT STRUCTURE
 --------------------------------------------------------------------------------
@@ -29,7 +30,7 @@ lan-chat-p2p/
 ├── ui_console.py       - Console display management and prompt patching
 ├── main.py             - Entrypoint and CLI command loop
 ├── requirements.txt    - External dependencies
-├── README.txt          - Project documentation & setup instructions
+├── project_readme.txt  - Project documentation & setup instructions
 └── downloads/          - Target directory for storing received files
 
 4. INSTALLATION & SETUP
