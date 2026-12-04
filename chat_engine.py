@@ -7,7 +7,7 @@ import socket
 import threading
 from typing import Optional, Dict, List, Callable
 from peer_manager import PeerInfo
-from config import CHUNK_SIZE, MAX_USERNAME_BYTES, MAX_MESSAGE_BYTES
+from config import CHUNK_SIZE, MAX_USERNAME_STR_LEN, MAX_USERNAME_BYTES, MAX_MESSAGE_BYTES
 
 
 def recv_exact(sock: socket.socket, total_bytes: int) -> Optional[bytes]:
@@ -219,7 +219,7 @@ class ChatEngine:
                 if tag_str == "ID":
                     username_bytes = recv_field(sock, MAX_USERNAME_BYTES)
                     username = username_bytes.decode("utf-8")
-                    if not username:
+                    if not username or len(username) > MAX_USERNAME_STR_LEN:
                         return
 
                     port_bytes = bytearray()

@@ -28,8 +28,11 @@ DOWNLOAD_DIR = os.path.join(BASE_DIR, "downloads")
 # Kích thước chunk khi truyền nhận file hoặc buffer TCP (bytes)
 CHUNK_SIZE = 8192
 
-#giới hạn độ dài username
-MAX_USERNAME_BYTES = 64
+# Giới hạn số ký tự tối đa của username
+MAX_USERNAME_STR_LEN = 32
+
+# Giới hạn số bytes UTF-8 tối đa của username trên TCP (1 ký tự UTF-8 tối đa 4 bytes)
+MAX_USERNAME_BYTES = MAX_USERNAME_STR_LEN * 4
 
 # Giới hạn độ dài tối đa của một tin nhắn chat (64 KB)
 MAX_MESSAGE_BYTES = 65536

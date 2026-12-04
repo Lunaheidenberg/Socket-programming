@@ -4,7 +4,7 @@ File điều phối chính (Main Entry Point) cho ứng dụng P2P LAN Chat & Fi
 
 import sys
 import argparse
-from config import DEFAULT_TCP_PORT, DEFAULT_DISCOVERY_PORT
+from config import DEFAULT_TCP_PORT, DEFAULT_DISCOVERY_PORT, MAX_USERNAME_STR_LEN
 from peer_manager import PeerManager
 from chat_engine import ChatEngine
 from file_transfer import FileTransfer
@@ -32,7 +32,14 @@ def main():
     parser.add_argument("--port", type=int, default=DEFAULT_TCP_PORT, help="Cong TCP lang nghe")
     args = parser.parse_args()
 
-    my_name = args.name
+    my_name = args.name.strip()
+    if not my_name:
+        parser.error("Ten nguoi dung (--name) khong duoc de trong.")
+    if "|" in my_name or any(ch.isspace() for ch in my_name):
+        parser.error("Ten nguoi dung (--name) khong duoc chua khoang trang hoac ky tu '|'.")
+    if len(my_name) > MAX_USERNAME_STR_LEN:
+        parser.error(f"Ten nguoi dung (--name) khong duoc vuot qua {MAX_USERNAME_STR_LEN} ky tu.")
+
     my_port = args.port
 
     ui = UIConsole()
@@ -130,12 +137,17 @@ def main():
                         ui.print_error("Cu phap: /send <file_path>")
                     else:
                         filepath = line[6:].strip()
-                        target = chat_engine.get_current_partner()
-                        if not target:
-                            ui.print_error("Ban phai mo phien /chat truoc khi gui file.")
+                        if len(filepath) >= 2 and filepath[0] == filepath[-1] and filepath[0] in ('"', "'"):
+                            filepath = filepath[1:-1].strip()
+                        if not filepath:
+                            ui.print_error("Cu phap: /send <file_path>")
                         else:
-                            ui.print_system_notice(f"[*] Bat dau gui file: {filepath}")
-                            file_transfer.send_file_async(target.ip, target.tcp_port, filepath)
+                            target = chat_engine.get_current_partner()
+                            if not target:
+                                ui.print_error("Ban phai mo phien /chat truoc khi gui file.")
+                            else:
+                                ui.print_system_notice(f"[*] Bat dau gui file: {filepath}")
+                                file_transfer.send_file_async(target.ip, target.tcp_port, filepath)
 
                 elif cmd == "/help":
                     show_help(ui)
