@@ -106,21 +106,10 @@ class ChatEngine:
                 pass
 
     def connect_to_peer(self, peer: PeerInfo) -> bool:
-        """Chủ động mở kết nối TCP tới một peer khi gõ /chat (hoặc tái sử dụng kết nối có sẵn)."""
+        """Chủ động mở kết nối TCP tới một peer khi gõ /chat (hoặc chuyển sang kết nối có sẵn)."""
         peer_key = self._peer_key(peer)
 
-        with self.conn_lock:
-            if (
-                self.current_sock is not None
-                and self.current_partner is not None
-                and self._peer_key(self.current_partner) == peer_key
-            ):
-                return True
-
-        # Đóng phiên chat hiện tại nếu đang chat với peer khác
-        self.leave_current_chat()
-
-        # Tái sử dụng kết nối TCP đang mở sẵn với peer này nếu có
+        # Tái sử dụng kết nối TCP đang mở sẵn với peer này nếu có (giữ các kết nối khác ở nền)
         with self.conn_lock:
             existing_sock = self.connections.get(peer_key)
             if existing_sock is not None:
@@ -138,10 +127,18 @@ class ChatEngine:
             id_packet = f"ID|{self.my_username}|{self.tcp_port}\n".encode("utf-8")
             sock.sendall(id_packet)
 
+            old_sock = None
             with self.conn_lock:
+                old_sock = self.connections.get(peer_key)
                 self.connections[peer_key] = sock
                 self.current_sock = sock
                 self.current_partner = peer
+
+            if old_sock is not None and old_sock is not sock:
+                try:
+                    old_sock.close()
+                except OSError:
+                    pass
 
             # Tạo luồng lắng nghe tin nhắn từ peer này
             threading.Thread(target=self._receiver_loop, args=(sock, peer), daemon=True).start()
