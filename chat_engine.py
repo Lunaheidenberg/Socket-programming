@@ -67,6 +67,7 @@ class ChatEngine:
         # Callbacks giao diện
         self.on_message_received: Optional[Callable[[str, str, bool], None]] = None  # (sender, text, is_current)
         self.on_unread_notification: Optional[Callable[[str, int], None]] = None   # (sender, count)
+        self.on_partner_disconnected: Optional[Callable[[str], None]] = None       # (partner_name)
 
     def start(self) -> bool:
         """Khởi động TCP Server để chờ kết nối đến từ các peer khác."""
@@ -291,13 +292,21 @@ class ChatEngine:
             pass
         finally:
             peer_key = self._peer_key(peer)
+            disconnected_partner: Optional[str] = None
             with self.conn_lock:
                 if self.connections.get(peer_key) is sock:
                     del self.connections[peer_key]
                 if self.current_sock is sock:
+                    disconnected_partner = (
+                        self.current_partner.username
+                        if self.current_partner is not None
+                        else peer.username
+                    )
                     self.current_sock = None
                     self.current_partner = None
             try:
                 sock.close()
             except OSError:
                 pass
+            if disconnected_partner and self.is_running and self.on_partner_disconnected:
+                self.on_partner_disconnected(disconnected_partner)

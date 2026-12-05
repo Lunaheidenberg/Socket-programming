@@ -70,6 +70,11 @@ def main():
 
     chat_engine.on_unread_notification = on_unread_notification
 
+    def on_partner_disconnected(partner_name):
+        ui.print_system_notice(f"[*] {partner_name} da dong ket noi chat.")
+
+    chat_engine.on_partner_disconnected = on_partner_disconnected
+
     file_transfer.on_progress = lambda filename, percent, is_done, is_error: ui.print_file_progress(filename, percent, is_done, is_error)
 
     # 2. Khởi động mạng
