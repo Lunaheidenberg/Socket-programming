@@ -11,36 +11,51 @@ import threading
 from typing import Dict, List, Optional, Callable, Set
 from config import DEFAULT_DISCOVERY_PORT, DISCOVERY_INTERVAL, PEER_TIMEOUT
 
-def get_subnet_broadcast_addresses() -> Set[str]:
-    # 1. Khởi tạo tập hợp địa chỉ broadcast với địa chỉ dự phòng
-    broadcast_ips = {"255.255.255.255"}
+def get_ipv4_broadcast_address() -> Set[str]:
+    broadcast_ips: Set[str] = set()
+    saw_up_lan_ipv4 = False
 
     try:
-        # 2. Truy vấn thông tin của tất cả giao diện mạng (network interface) đang hoạt động
+        # 1. Truy vấn thông tin và trạng thái (UP/DOWN) của tất cả giao diện mạng
         interfaces = psutil.net_if_addrs()
+        stats = psutil.net_if_stats()
 
-        # 3. Duyệt thông tin của từng interface
+        # 2. Duyệt các giao diện đang bật (UP) để tính địa chỉ broadcast của từng subnet
         for interface_name, addresses in interfaces.items():
+            if interface_name in stats and not stats[interface_name].isup:
+                continue
+
             for addr in addresses:
-                # 4. Chỉ lọc lấy địa chỉ IPv4 của interface
                 if addr.family == socket.AF_INET:
                     ip = addr.address
                     netmask = addr.netmask
 
-                    # 5. Bỏ quả nếu là địa chỉ loopback hoặc netmask không hợp lệ
-                    if ip.startswith("127.") or not netmask:
+                    # Bỏ qua loopback và APIPA (169.254.x.x)
+                    if ip.startswith("127.") or ip.startswith("169.254."):
+                        continue
+
+                    saw_up_lan_ipv4 = True
+                    if not netmask:
                         continue
 
                     try:
-                        # 6. Tính địa chỉ broadcast của interface
                         network = ipaddress.IPv4Network(f"{ip}/{netmask}", strict=False)
                         broadcast_ips.add(str(network.broadcast_address))
                     except ValueError:
                         pass
     except Exception:
-        pass
+        # Không truy vấn được interface -> chưa rõ online hay offline, dùng cả hai fallback
+        return {"255.255.255.255", "127.255.255.255"}
 
-    return broadcast_ips
+    if broadcast_ips:
+        return broadcast_ips
+
+    if saw_up_lan_ipv4:
+        # Có giao diện LAN đang bật nhưng thiếu netmask hợp lệ -> dùng limited broadcast
+        return {"255.255.255.255"}
+
+    # Máy offline (không có giao diện LAN/Wi-Fi đang bật) -> dùng loopback broadcast
+    return {"127.255.255.255"}
 
 
 def get_local_ipv4_addresses() -> Set[str]:
@@ -139,7 +154,7 @@ class PeerManager:
                 message = f"HELLO|{self.my_username}|{self.my_tcp_port}|{self.my_status}".encode("utf-8")
 
                 # Lấy danh sách địa chỉ broadcast cần gửi
-                broadcast_ips = get_subnet_broadcast_addresses()
+                broadcast_ips = get_ipv4_broadcast_address()
 
                 # Gửi gói tin UPD đến từng địa chỉ broacast
                 for broadcast_ip in broadcast_ips:
