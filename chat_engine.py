@@ -60,7 +60,7 @@ class ChatEngine:
         self.connections: Dict[str, socket.socket] = {}  # Key: "ip:tcp_port" -> socket
         self.conn_lock = threading.Lock()
 
-        # Lưu trữ tin nhắn chưa đọc: peer_name -> list[str]
+        # Lưu trữ tin nhắn chưa đọc: "ip:tcp_port" -> list[str]
         self.unread_messages: Dict[str, List[str]] = {}
         self.unread_lock = threading.Lock()
 
@@ -185,10 +185,11 @@ class ChatEngine:
             except (BrokenPipeError, ConnectionResetError, OSError):
                 return False
 
-    def switch_chat_partner(self, peer_name: str) -> List[str]:
+    def switch_chat_partner(self, peer: PeerInfo) -> List[str]:
         """Chuyển ngữ cảnh chat và lấy toàn bộ tin nhắn chưa đọc từ peer này."""
+        peer_key = self._peer_key(peer)
         with self.unread_lock:
-            return self.unread_messages.pop(peer_name, [])
+            return self.unread_messages.pop(peer_key, [])
 
     def get_current_partner(self) -> Optional[PeerInfo]:
         """Lấy thông tin peer đang chat hiện tại (Thread-safe)."""
@@ -274,10 +275,11 @@ class ChatEngine:
                         if self.on_message_received:
                             self.on_message_received(peer.username, msg_text, True)
                     else:
-                        # Lưu vào unread
+                        # Lưu vào unread theo khóa duy nhất "ip:tcp_port"
+                        peer_key = self._peer_key(peer)
                         with self.unread_lock:
-                            self.unread_messages.setdefault(peer.username, []).append(msg_text)
-                            unread_count = len(self.unread_messages[peer.username])
+                            self.unread_messages.setdefault(peer_key, []).append(msg_text)
+                            unread_count = len(self.unread_messages[peer_key])
                         if self.on_unread_notification:
                             self.on_unread_notification(peer.username, unread_count)
 

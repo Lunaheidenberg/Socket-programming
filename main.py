@@ -127,7 +127,7 @@ def main():
                             if chat_engine.connect_to_peer(target_peer):
                                 ui.print_system_notice(f"[*] Connected to {target_peer.username} ({target_peer.ip}:{target_peer.tcp_port})")
                                 # Đọc và in tin nhắn chờ nếu có
-                                unreads = chat_engine.switch_chat_partner(target_peer.username)
+                                unreads = chat_engine.switch_chat_partner(target_peer)
                                 if unreads:
                                     ui.print_system_notice(f"[*] Switched to {target_peer.username} — {len(unreads)} unread:")
                                     for msg in unreads:
