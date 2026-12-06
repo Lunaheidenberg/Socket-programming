@@ -54,6 +54,7 @@ class ChatEngine:
 
         self.server_sock: Optional[socket.socket] = None
         self.is_running = False
+        self.last_error: Optional[str] = None
 
         self.current_partner: Optional[PeerInfo] = None
         self.current_sock: Optional[socket.socket] = None
@@ -72,6 +73,7 @@ class ChatEngine:
 
     def start(self) -> bool:
         """Khởi động TCP Server để chờ kết nối đến từ các peer khác."""
+        self.last_error = None
         try:
             self.server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -82,7 +84,13 @@ class ChatEngine:
             threading.Thread(target=self._acceptor_loop, daemon=True).start()
             return True
         except (OSError, socket.error) as e:
-            print(f"[!] Loi khoi tao TCP Server: {e}")
+            if self.server_sock:
+                try:
+                    self.server_sock.close()
+                except OSError:
+                    pass
+                self.server_sock = None
+            self.last_error = str(e)
             return False
 
     @staticmethod

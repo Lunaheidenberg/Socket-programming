@@ -24,6 +24,7 @@ class FileTransfer:
         self.download_dir = os.path.abspath(download_dir)   # Chuẩn hoá đường dẫn tuyệt đối
         self.server_sock: Optional[socket.socket] = None
         self.is_running = False
+        self.last_error: Optional[str] = None
 
         self.transfer_lock = threading.Lock()
         self.active_sockets: Set[socket.socket] = set()
@@ -50,6 +51,7 @@ class FileTransfer:
 
     def start_listener(self) -> bool:
         """Khởi chạy TCP server chuyên lắng nghe kết nối file tới"""
+        self.last_error = None
         try:
             self.server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self.server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -67,7 +69,7 @@ class FileTransfer:
             if self.server_sock:
                 self._close_socket_quietly(self.server_sock)
                 self.server_sock = None
-            print(f"[!] Lỗi khởi tạo File Transfer Listener: {e}")
+            self.last_error = str(e)
             return False
 
     def stop(self):

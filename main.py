@@ -79,12 +79,12 @@ def main():
 
     # 2. Khởi động mạng
     if not chat_engine.start():
-        ui.print_error(f"Khong the mo TCP Server tren port {my_port}")
+        ui.print_error(f"Khong the mo TCP Server tren port {my_port}: {chat_engine.last_error}")
         sys.exit(1)
     ui.print_system_notice(f"[*] Listening on TCP port {my_port}")
 
     if not file_transfer.start_listener():
-        ui.print_error(f"Khong the mo File Transfer Server tren port {file_transfer.file_port}")
+        ui.print_error(f"Khong the mo File Transfer Server tren port {file_transfer.file_port}: {file_transfer.last_error}")
         chat_engine.stop()
         sys.exit(1)
     ui.print_system_notice(f"[*] File Transfer Listening on TCP port {file_transfer.file_port}")
