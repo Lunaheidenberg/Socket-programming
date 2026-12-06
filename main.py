@@ -100,6 +100,7 @@ def main():
                 continue
 
             if line.startswith("/"):
+                ui.print_system_notice(f"> {line}")
                 parts = line.split()
                 cmd = parts[0]
 
@@ -174,8 +175,10 @@ def main():
                     if chat_engine.send_message(line):
                         ui.print_incoming_message(my_name, line)
                     else:
+                        ui.print_system_notice(f"> {line}")
                         ui.print_error("Gui tin nhan that bai. Ket noi da bi ngat.")
                 else:
+                    ui.print_system_notice(f"> {line}")
                     ui.print_error("Ban chua ket noi voi ai. Dung /chat <name|number> de tro chuyen.")
     except (KeyboardInterrupt, EOFError):
         ui.print_system_notice("\n[*] Phat hien ngat ung dung...")

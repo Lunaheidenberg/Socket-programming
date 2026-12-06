@@ -5,7 +5,7 @@ Sử dụng prompt_toolkit kết hợp patch_stdout theo gợi ý mục 4.3 tron
 
 import threading
 from typing import List
-from prompt_toolkit import prompt
+from prompt_toolkit import PromptSession
 from prompt_toolkit.patch_stdout import patch_stdout
 from peer_manager import PeerInfo
 
@@ -13,6 +13,7 @@ from peer_manager import PeerInfo
 class UIConsole:
     def __init__(self):
         self.lock = threading.Lock()
+        self.session = PromptSession(erase_when_done=True)
 
     def print_incoming_message(self, sender: str, text: str):
         """In tin nhắn chat đến mà không làm xé dòng gõ phím."""
@@ -54,6 +55,6 @@ class UIConsole:
         """Đọc input người dùng với cơ chế bảo vệ giao diện bằng patch_stdout."""
         with patch_stdout():
             try:
-                return prompt(prompt_text)
+                return self.session.prompt(prompt_text)
             except (KeyboardInterrupt, EOFError):
                 return "/quit"
