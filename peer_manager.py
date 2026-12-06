@@ -94,6 +94,7 @@ class PeerManager:
         self.lock = threading.Lock()
         self.is_running = False
         self.listener_sock: Optional[socket.socket] = None
+        self._broadcast_event = threading.Event()
 
         # Callback khi có peer mới online hoặc offline: cb(peer_info, is_online: bool)
         self.on_peer_change: Optional[Callable[[PeerInfo, bool], None]] = None
@@ -101,6 +102,7 @@ class PeerManager:
     def start(self):
         """Khởi động luồng UDP broadcast, listener và luồng timeout check."""
         self.is_running = True
+        self._broadcast_event.clear()
         
         # Luồng gửi broadcast
         threading.Thread(target=self._broadcaster_loop, daemon=True).start()
@@ -112,6 +114,7 @@ class PeerManager:
     def stop(self):
         """Dừng hoạt động của module và đóng UDP listener socket."""
         self.is_running = False
+        self._broadcast_event.set()
         if self.listener_sock:
             try:
                 self.listener_sock.close()
@@ -120,9 +123,10 @@ class PeerManager:
             self.listener_sock = None
 
     def set_status(self, new_status: str):
-        """Cập nhật trạng thái người dùng (online / away)."""
+        """Cập nhật trạng thái người dùng (online / away) và phát broadcast ngay."""
         if new_status in ["online", "away"]:
             self.my_status = new_status
+            self._broadcast_event.set()
 
     def get_online_peers(self) -> List[PeerInfo]:
         """Lấy danh sách các peers hiện đang online (Thread-safe)."""
@@ -150,21 +154,24 @@ class PeerManager:
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
 
             while self.is_running:
+                # Xóa cờ trước khi đọc trạng thái để không bỏ lỡ cập nhật mới
+                self._broadcast_event.clear()
+
                 # Format: HELLO|<name>|<tcp_port>|<status>
                 message = f"HELLO|{self.my_username}|{self.my_tcp_port}|{self.my_status}".encode("utf-8")
 
                 # Lấy danh sách địa chỉ broadcast cần gửi
                 broadcast_ips = get_ipv4_broadcast_address()
 
-                # Gửi gói tin UPD đến từng địa chỉ broacast
+                # Gửi gói tin UDP đến từng địa chỉ broadcast
                 for broadcast_ip in broadcast_ips:
                     try:
                         sock.sendto(message, (broadcast_ip, self.discovery_port))
                     except Exception:
                         pass
 
-                # Chờ 3 giây cho đến lần gửi tiếp theo
-                time.sleep(DISCOVERY_INTERVAL)
+                # Chờ 3 giây cho nhịp heartbeat kế tiếp, hoặc thức dậy ngay khi có sự kiện
+                self._broadcast_event.wait(timeout=DISCOVERY_INTERVAL)
         except OSError:
             pass
         finally:
