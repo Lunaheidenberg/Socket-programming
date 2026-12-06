@@ -59,6 +59,7 @@ class ChatEngine:
         self.current_sock: Optional[socket.socket] = None
         self.connections: Dict[str, socket.socket] = {}  # Key: "ip:tcp_port" -> socket
         self.conn_lock = threading.Lock()
+        self.send_lock = threading.Lock()
 
         # Lưu trữ tin nhắn chưa đọc: "ip:tcp_port" -> list[str]
         self.unread_messages: Dict[str, List[str]] = {}
@@ -153,6 +154,7 @@ class ChatEngine:
 
     def leave_current_chat(self):
         """Đóng phiên chat hiện tại và gửi cờ BYE|."""
+        sock = None
         with self.conn_lock:
             if self.current_sock:
                 sock = self.current_sock
@@ -160,6 +162,11 @@ class ChatEngine:
                     peer_key = self._peer_key(self.current_partner)
                     if self.connections.get(peer_key) is sock:
                         del self.connections[peer_key]
+                self.current_sock = None
+                self.current_partner = None
+
+        if sock:
+            with self.send_lock:
                 try:
                     sock.sendall(b"BYE|\n")
                 except (BrokenPipeError, ConnectionResetError, OSError):
@@ -169,18 +176,21 @@ class ChatEngine:
                         sock.close()
                     except OSError:
                         pass
-                self.current_sock = None
-                self.current_partner = None
 
     def send_message(self, text: str) -> bool:
         """Gửi tin nhắn định dạng framing MSG|<length>|<text>."""
+        payload = text.encode("utf-8")
+        packet = f"MSG|{len(payload)}|".encode("utf-8") + payload
+
         with self.conn_lock:
-            if not self.current_sock:
-                return False
-            payload = text.encode("utf-8")
-            header = f"MSG|{len(payload)}|".encode("utf-8")
+            sock = self.current_sock
+
+        if not sock:
+            return False
+
+        with self.send_lock:
             try:
-                self.current_sock.sendall(header + payload)
+                sock.sendall(packet)
                 return True
             except (BrokenPipeError, ConnectionResetError, OSError):
                 return False
