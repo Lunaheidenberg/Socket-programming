@@ -94,22 +94,48 @@ class PeerManager:
         self.lock = threading.Lock()
         self.is_running = False
         self.listener_sock: Optional[socket.socket] = None
+        self.last_error: Optional[str] = None
         self._broadcast_event = threading.Event()
 
         # Callback khi có peer mới online hoặc offline: cb(peer_info, is_online: bool)
         self.on_peer_change: Optional[Callable[[PeerInfo, bool], None]] = None
 
-    def start(self):
+    def start(self) -> bool:
         """Khởi động luồng UDP broadcast, listener và luồng timeout check."""
+        self.last_error = None
+        sock = None
+        try:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                # SO_REUSEPORT trên một số nền tảng hỗ trợ
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            except (AttributeError, OSError):
+                pass
+
+            sock.bind(("", self.discovery_port))
+            sock.settimeout(1.0)
+        except (OSError, socket.error) as e:
+            if sock:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+            self.listener_sock = None
+            self.last_error = str(e)
+            return False
+
+        self.listener_sock = sock
         self.is_running = True
         self._broadcast_event.clear()
-        
+
         # Luồng gửi broadcast
         threading.Thread(target=self._broadcaster_loop, daemon=True).start()
         # Luồng nhận broadcast
-        threading.Thread(target=self._listener_loop, daemon=True).start()
+        threading.Thread(target=self._listener_loop, args=(sock,), daemon=True).start()
         # Luồng kiểm tra timeout 10 giây
         threading.Thread(target=self._timeout_checker_loop, daemon=True).start()
+        return True
 
     def stop(self):
         """Dừng hoạt động của module và đóng UDP listener socket."""
@@ -181,22 +207,9 @@ class PeerManager:
                 except OSError:
                     pass
 
-    def _listener_loop(self):
+    def _listener_loop(self, sock: socket.socket):
         """Lắng nghe gói broadcast UDP trên port 9999."""
-        sock = None
         try:
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                # SO_REUSEPORT trên một số nền tảng hỗ trợ
-                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
-            except AttributeError:
-                pass
-
-            sock.bind(("", self.discovery_port))
-            sock.settimeout(1.0)
-            self.listener_sock = sock
-
             while self.is_running:
                 try:
                     data, (sender_ip, _) = sock.recvfrom(1024)
@@ -209,11 +222,10 @@ class PeerManager:
         finally:
             if self.listener_sock is sock:
                 self.listener_sock = None
-            if sock:
-                try:
-                    sock.close()
-                except OSError:
-                    pass
+            try:
+                sock.close()
+            except OSError:
+                pass
 
     def _parse_presence(self, message: str, sender_ip: str):
         """Phân tích dữ liệu gói HELLO và cập nhật trạng thái peer."""

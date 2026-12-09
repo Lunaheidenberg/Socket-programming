@@ -89,7 +89,11 @@ def main():
         sys.exit(1)
     ui.print_system_notice(f"[*] File Transfer Listening on TCP port {file_transfer.file_port}")
 
-    peer_manager.start()
+    if not peer_manager.start():
+        ui.print_error(f"Khong the mo UDP Discovery Listener tren port {DEFAULT_DISCOVERY_PORT}: {peer_manager.last_error}")
+        file_transfer.stop()
+        chat_engine.stop()
+        sys.exit(1)
     ui.print_system_notice(f"[*] Broadcasting presence on UDP port {DEFAULT_DISCOVERY_PORT}")
 
     # 3. Main Command Loop
